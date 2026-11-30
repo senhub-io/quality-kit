@@ -89,6 +89,29 @@ rm -f "$T/marker.txt"
 check "deletion only: push allowed" "$(run "$zeros")" "0"
 check "deletion only: make check ran" "$(marker)" "ran"
 
+mkdir "$T/bin"
+printf '#!/bin/sh\ncat "%s/ver"\n' "$T" > "$T/bin/faketool"; chmod +x "$T/bin/faketool"
+echo 1.0 > "$T/ver"
+echo "faketool --version" > "$T/repo/.check-stamp-tools"
+(cd "$T/repo" && git add -A && git commit -qm tools)
+s=$(sha)
+PATH="$T/bin:$PATH"; export PATH
+mkcheck >/dev/null
+rm -f "$T/marker.txt"
+check "extra tool unchanged: make check skipped" "$(run "$s"; marker)" "0
+absent"
+echo 2.0 > "$T/ver"
+check "extra tool upgraded: make check ran" "$(run "$s"; marker)" "0
+ran"
+
+printf 'faketool --version; touch %s/pwned\r\nfaketool --version\r\n' "$T" > "$T/repo/.check-stamp-tools"
+(cd "$T/repo" && git add -A && git commit -qm tools2)
+mkcheck >/dev/null
+check "unsafe tool line never run" "$([ -e "$T/pwned" ] && echo ran || echo refused)" "refused"
+s=$(sha); rm -f "$T/marker.txt"
+check "CRLF tool file still keys the stamp" "$(run "$s"; marker)" "0
+absent"
+
 check "fresh without commits fails" \
 	"$( (cd "$T/repo" && QK_STAMP_DIR="$T/stamps" scripts/check-stamp.sh fresh >/dev/null 2>&1); echo $?)" "1"
 
