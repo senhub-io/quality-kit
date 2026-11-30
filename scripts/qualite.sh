@@ -83,8 +83,15 @@ run_openapi() {
 	local tmp
 	tmp="$(mktemp -d)"
 	git show "$BASE:$OPENAPI" >"$tmp/base.yaml"
-	oasdiff breaking "$tmp/base.yaml" "$OPENAPI" 2>&1 | tee "$OUT/oasdiff.txt"
-	[ -s "$OUT/oasdiff.txt" ] || echo "no breaking change"
+	# oasdiff exits 0 with or without breaking changes; anything else means
+	# it could not compare, which must not read as "no breaking change".
+	if oasdiff breaking "$tmp/base.yaml" "$OPENAPI" >"$OUT/oasdiff.txt" 2>&1; then
+		cat "$OUT/oasdiff.txt"
+		[ -s "$OUT/oasdiff.txt" ] || echo "no breaking change"
+	else
+		echo "ERROR: oasdiff could not compare the documents:"
+		cat "$OUT/oasdiff.txt"
+	fi
 	rm -rf "$tmp"
 }
 
