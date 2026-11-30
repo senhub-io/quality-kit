@@ -36,10 +36,10 @@ t "go with patch" 'module example.com/m
 go 1.26.0
 ' "go1.26.0"
 
-t "go without patch" 'module example.com/m
+t "go without patch: nothing forced" 'module example.com/m
 
 go 1.26
-' "go1.26.0"
+' ""
 
 t "rc version" 'module example.com/m
 
@@ -116,10 +116,14 @@ if command -v make >/dev/null 2>&1; then
 	check "make beats ambient GOTOOLCHAIN" "$got" "go1.26.11 go1.26.11"
 	got=$(unset QK_GOTOOLCHAIN; cd "$T/mk" && make -s show QK_GOTOOLCHAIN=go1.27.4)
 	check "make command-line override" "$got" "go1.27.4 go1.27.4"
-	# A go.mod with only a go directive: the bare version means .0.
+	# A go.mod with only a go directive, with a patch: that version.
+	printf 'go 1.26.3\n' > "$T/mk/go.mod"
+	got=$(unset QK_GOTOOLCHAIN; cd "$T/mk" && GOTOOLCHAIN=go1.99.0 make -s show 2>/dev/null)
+	check "make go directive only" "$got" "go1.26.3 go1.26.3"
+	# Without a patch, nothing is forced: the shell's value stays.
 	printf 'go 1.26\n' > "$T/mk/go.mod"
-	got=$(unset QK_GOTOOLCHAIN; cd "$T/mk" && GOTOOLCHAIN=go1.99.0 make -s show)
-	check "make go directive only" "$got" "go1.26.0 go1.26.0"
+	got=$(unset QK_GOTOOLCHAIN; cd "$T/mk" && GOTOOLCHAIN=go1.99.0 make -s show 2>/dev/null)
+	check "make bare go directive" "$got" "go1.99.0 "
 else
 	echo "ok   make tests (make not found, skipped)"
 fi
