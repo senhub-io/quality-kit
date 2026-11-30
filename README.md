@@ -8,7 +8,7 @@ Shared quality checks of the SenHub repositories: make targets, a pre-push hook,
 |---|---|
 | `templates/Makefile.mk` | `make check` (gofmt, vet, golangci-lint, govulncheck, gosec, race tests), `make qualite` (report only), `make hooks`. |
 | `templates/pre-push` | The pre-push hook: `make check`, then the optional local checks of a directory outside the repository. Run `make check` before `git push`: when it already passed on exactly the pushed trees, the hook does not run it again. |
-| `scripts/check-stamp.sh` | Records a passing `make check` by tree and tool versions, outside the repository (`~/.cache/quality-kit/checks`, private, 12 hours by default), and tells the hook whether the pushed trees already passed. |
+| `scripts/check-stamp.sh` | Records a passing `make check` by tree and tool versions, outside the repository (`~/.cache/quality-kit/checks`, private, 12 hours by default; other version commands, one per line, in `.check-stamp-tools` at the repository root), and tells the hook whether the pushed trees already passed. |
 | `scripts/race-lock.sh` | Runs a race-detector suite under a machine-wide lock: one suite at a time. Convention in `docs/race-lock.md`, tests in `tests/race-lock.sh`. |
 | `scripts/qualite.sh` | The report-only checks: gitleaks, actionlint, zizmor, OSV-Scanner, coverage of changed lines, oasdiff, Semgrep, routes without access tests. Always exits 0. |
 | `scripts/coverage-diff.py` | Coverage of the lines added or changed against the base branch, from a Go coverprofile. |
