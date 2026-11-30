@@ -1,0 +1,112 @@
+name: qualite
+
+# Reusable workflow of the report-only quality checks. Nothing here can fail
+# a pull request: the findings go to the job summary.
+#
+# Call it from a repository's workflow:
+#
+#   on:
+#     pull_request:
+#   permissions:
+#     contents: read
+#   jobs:
+#     qualite:
+#       if: github.event.pull_request.head.repo.full_name == github.repository
+#       uses: senhub-io/quality-kit/.github/workflows/qualite.yml@<commit sha>
+#       with:
+#         runner: '"ubuntu-latest"'        # a JSON label or list of labels
+#         openapi: internal/api/openapi.yaml
+#         kit-ref: <same commit sha>
+#
+# Public repositories run on GitHub-hosted runners. A private repository may
+# pass its own small runner label for these light checks; builds and tests
+# stay on its full runners. On a persistent self-hosted runner, keep the
+# `if:` above so that no pull request from a fork reaches it.
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: JSON label or list of labels of the runner.
+        type: string
+        default: '"ubuntu-latest"'
+      openapi:
+        description: OpenAPI file compared with the base by oasdiff; empty skips it.
+        type: string
+        default: ""
+      kit-ref:
+        description: Commit of quality-kit whose scripts and rules are used.
+        type: string
+        default: main
+      steps:
+        description: Steps of qualite.sh to run.
+        type: string
+        default: secrets workflows deps openapi semgrep routes
+
+permissions:
+  contents: read
+
+jobs:
+  qualite:
+    runs-on: ${{ fromJSON(inputs.runner) }}
+    continue-on-error: true
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
+        with:
+          repository: senhub-io/quality-kit
+          ref: ${{ inputs.kit-ref }}
+          path: .quality-kit
+          persist-credentials: false
+      # Pinned versions, release binaries checked against a pinned sha256,
+      # installed into $RUNNER_TEMP, never into a persistent toolcache.
+      - name: Tools
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/qualite-bin"
+          mkdir -p "$bin" "$RUNNER_TEMP/dl"
+          fetch() { # url sha256 file
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/dl/$3" "$1"
+            echo "$2  $RUNNER_TEMP/dl/$3" | sha256sum -c -
+          }
+          fetch https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb gitleaks.tgz
+          tar -xzf "$RUNNER_TEMP/dl/gitleaks.tgz" -C "$bin" gitleaks
+          fetch https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 actionlint.tgz
+          tar -xzf "$RUNNER_TEMP/dl/actionlint.tgz" -C "$bin" actionlint
+          fetch https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64 fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8 osv-scanner
+          install -m 0755 "$RUNNER_TEMP/dl/osv-scanner" "$bin/osv-scanner"
+          fetch https://github.com/oasdiff/oasdiff/releases/download/v1.41.0/oasdiff_1.41.0_linux_amd64.tar.gz 96365453163118e6503eb71742643d9ee67f91aedbaadd1a1ce9c6213e3b71c7 oasdiff.tgz
+          tar -xzf "$RUNNER_TEMP/dl/oasdiff.tgz" -C "$bin" oasdiff
+          python3 -m venv "$RUNNER_TEMP/qualite-venv"
+          "$RUNNER_TEMP/qualite-venv/bin/pip" install --quiet zizmor==1.33.1 semgrep==1.187.0
+          for t in zizmor semgrep; do ln -sf "$RUNNER_TEMP/qualite-venv/bin/$t" "$bin/$t"; done
+          echo "$bin" >> "$GITHUB_PATH"
+      - name: Report
+        env:
+          QUALITE_BASE: origin/${{ github.base_ref || 'main' }}
+          QUALITE_OPENAPI: ${{ inputs.openapi }}
+          QUALITE_RULES: .quality-kit/semgrep
+          STEPS: ${{ inputs.steps }}
+        # STEPS is split on purpose: it is a list of step names.
+        run: |
+          # shellcheck disable=SC2086
+          .quality-kit/scripts/qualite.sh $STEPS
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Quality report (report only)"
+            for f in build/qualite/*; do
+              [ -f "$f" ] && echo "- $(basename "$f"): $(wc -l < "$f") lines"
+            done
+            for f in build/qualite/*.txt; do
+              [ -f "$f" ] || continue
+              echo; echo "### $(basename "$f")"; echo '```'
+              head -n 300 "$f" | head -c 30000
+              echo '```'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"

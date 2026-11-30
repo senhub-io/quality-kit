@@ -1,0 +1,16 @@
+rules:
+  - id: house.insecure-skip-verify
+    languages: [go]
+    severity: ERROR
+    message: >-
+      InsecureSkipVerify must come from a named operator option (a config
+      field), never from a literal or a computed value.
+    patterns:
+      - pattern-either:
+          - pattern: 'InsecureSkipVerify: $V'
+          - pattern: '$X.InsecureSkipVerify = $V'
+      - pattern-not: 'InsecureSkipVerify: $A.$B'
+      - pattern-not: '$X.InsecureSkipVerify = $A.$B'
+    paths:
+      exclude:
+        - "*_test.go"

@@ -1,0 +1,69 @@
+rules:
+  - id: house.test-cannot-fail
+    languages: [go]
+    severity: WARNING
+    message: >-
+      This test never reports a failure: no t.Error/Fatal/Fail call, no
+      subtest, and t is not handed to any helper.
+    patterns:
+      - pattern: |
+          func $F($T *testing.T) {
+            ...
+          }
+      - pattern-not: |
+          func $F($T *testing.T) {
+            ...
+            $T.Error(...)
+            ...
+          }
+      - pattern-not: |
+          func $F($T *testing.T) {
+            ...
+            $T.Errorf(...)
+            ...
+          }
+      - pattern-not: |
+          func $F($T *testing.T) {
+            ...
+            $T.Fatal(...)
+            ...
+          }
+      - pattern-not: |
+          func $F($T *testing.T) {
+            ...
+            $T.Fatalf(...)
+            ...
+          }
+      - pattern-not: |
+          func $F($T *testing.T) {
+            ...
+            $T.Fail()
+            ...
+          }
+      - pattern-not: |
+          func $F($T *testing.T) {
+            ...
+            $T.FailNow()
+            ...
+          }
+      - pattern-not: |
+          func $F($T *testing.T) {
+            ...
+            $T.Run(...)
+            ...
+          }
+      - pattern-not: |
+          func $F($T *testing.T) {
+            ...
+            $FN(..., $T, ...)
+            ...
+          }
+      - pattern-not: |
+          func $F($T *testing.T) {
+            ...
+            $FN($T)
+            ...
+          }
+      - metavariable-regex:
+          metavariable: $F
+          regex: ^Test
