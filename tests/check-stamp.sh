@@ -86,8 +86,11 @@ printf 'check:\n\t@echo ran > %s/marker.txt\n\t@scripts/check-stamp.sh record\n'
 
 mkcheck >/dev/null
 rm -f "$T/marker.txt"
+printf '#!/bin/sh\ntouch "%s/local-ran"\n' "$T" > "$T/d/10-local"; chmod +x "$T/d/10-local"
 check "deletion only: push allowed" "$(run "$zeros")" "0"
-check "deletion only: make check ran" "$(marker)" "ran"
+check "deletion only: make check skipped" "$(marker)" "absent"
+check "deletion only: local checks still run" "$([ -e "$T/local-ran" ] && echo ran || echo absent)" "ran"
+rm -f "$T/d/10-local"
 
 mkdir "$T/bin"
 printf '#!/bin/sh\ncat "%s/ver"\n' "$T" > "$T/bin/faketool"; chmod +x "$T/bin/faketool"
