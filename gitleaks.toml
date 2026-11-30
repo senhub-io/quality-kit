@@ -1,0 +1,9 @@
+# Shared gitleaks configuration: the default rules, nothing removed.
+# Copy it to .gitleaks.toml at the repository root.
+#
+# A false positive is excluded line by line, never by disabling a rule:
+#   - in the source, a trailing `gitleaks:allow` comment on that line;
+#   - or its fingerprint (commit:file:rule:line, as gitleaks reports it) in
+#     .gitleaksignore, with the reason on the line above.
+[extend]
+useDefault = true

@@ -1,0 +1,44 @@
+name: ci
+
+# The kit tests itself: shell scripts, hook, race lock, Semgrep rules and
+# workflows.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/bin"
+          mkdir -p "$bin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/actionlint.tgz" https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/actionlint.tgz" -C "$bin" actionlint
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet semgrep==1.187.0 zizmor==1.33.1
+          for t in semgrep zizmor; do ln -sf "$RUNNER_TEMP/venv/bin/$t" "$bin/$t"; done
+          echo "$bin" >> "$GITHUB_PATH"
+      - name: shellcheck
+        run: shellcheck scripts/*.sh templates/pre-push tests/*.sh
+      - name: race lock
+        run: sh tests/race-lock.sh && bash tests/race-lock.sh
+      - name: pre-push hook
+        run: sh tests/pre-push.sh
+      - name: Semgrep rules
+        run: semgrep --test --metrics=off semgrep/
+      - name: workflows
+        run: |
+          actionlint
+          zizmor --offline --no-progress .github/workflows

@@ -1,0 +1,24 @@
+rules:
+  - id: house.test-unconditional-skip
+    languages: [go]
+    severity: WARNING
+    message: >-
+      Unconditional t.Skip: the test never runs. Guard it with a condition
+      (testing.Short(), a missing tool) or delete it.
+    patterns:
+      - pattern-either:
+          - pattern: $T.Skip(...)
+          - pattern: $T.Skipf(...)
+          - pattern: $T.SkipNow()
+      - pattern-inside: |
+          func $F($T *testing.T) {
+            ...
+          }
+      - pattern-not-inside: |
+          if $C {
+            ...
+          }
+      - pattern-not-inside: |
+          for ... {
+            ...
+          }

@@ -1,0 +1,19 @@
+rules:
+  - id: house.http-client-without-timeout
+    languages: [go]
+    severity: WARNING
+    message: >-
+      HTTP call without a deadline: use an http.Client with Timeout (or a
+      request bound to a context with a deadline).
+    patterns:
+      - pattern-either:
+          - pattern: http.Get(...)
+          - pattern: http.Head(...)
+          - pattern: http.Post(...)
+          - pattern: http.PostForm(...)
+          - pattern: http.DefaultClient
+          - pattern: http.Client{...}
+      - pattern-not: 'http.Client{..., Timeout: $T, ...}'
+    paths:
+      exclude:
+        - "*_test.go"

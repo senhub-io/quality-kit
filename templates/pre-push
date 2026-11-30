@@ -1,0 +1,29 @@
+#!/bin/sh
+# Pre-push hook, installed by `make hooks` (git config core.hooksPath
+# scripts/hooks). Copy it to scripts/hooks/pre-push. Never bypass it with
+# --no-verify.
+#
+# 1. `make check` must pass.
+# 2. Then every executable in the optional directory of local checks runs,
+#    in name order, with the hook's arguments and standard input (the refs
+#    being pushed). Any failure stops the push. The directory is
+#    $PRE_PUSH_D, else `git config --get hooks.prePushDir`, else
+#    ~/.config/git/pre-push.d; it lives outside the repository and may be
+#    absent.
+set -e
+cd "$(git rev-parse --show-toplevel)"
+make check
+
+dir="${PRE_PUSH_D:-}"
+[ -n "$dir" ] || dir="$(git config --get hooks.prePushDir 2>/dev/null || true)"
+[ -n "$dir" ] || dir="${XDG_CONFIG_HOME:-$HOME/.config}/git/pre-push.d"
+[ -d "$dir" ] || exit 0
+
+refs="$(cat)"
+for check in "$dir"/*; do
+	[ -f "$check" ] && [ -x "$check" ] || continue
+	printf '%s\n' "$refs" | "$check" "$@" || {
+		echo "pre-push: $(basename "$check") refused the push" >&2
+		exit 1
+	}
+done

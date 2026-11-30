@@ -1,2 +1,36 @@
 # quality-kit
-Shared quality checks: workflows, Semgrep rules, gitleaks config, make targets
+
+Shared quality checks of the SenHub repositories: make targets, a pre-push hook, a reusable workflow of report-only checks, Semgrep rules and a gitleaks configuration. Everything runs locally or in CI. No code is sent to any external service: Semgrep runs with `--metrics=off` and without login, and coverage is computed locally.
+
+## Contents
+
+| Path | What |
+|---|---|
+| `templates/Makefile.mk` | `make check` (gofmt, vet, golangci-lint, govulncheck, gosec, race tests), `make qualite` (report only), `make hooks`. |
+| `templates/pre-push` | The pre-push hook: `make check`, then the optional local checks of a directory outside the repository. |
+| `scripts/race-lock.sh` | Runs a race-detector suite under a machine-wide lock: one suite at a time. Convention in `docs/race-lock.md`, tests in `tests/race-lock.sh`. |
+| `scripts/qualite.sh` | The report-only checks: gitleaks, actionlint, zizmor, OSV-Scanner, coverage of changed lines, oasdiff, Semgrep, routes without access tests. Always exits 0. |
+| `scripts/coverage-diff.py` | Coverage of the lines added or changed against the base branch, from a Go coverprofile. |
+| `scripts/route-access.py` | HTTP routes that no test exercises with a 403 or 404 expectation. |
+| `semgrep/` | House rules, each with its test file: HTTP client without timeout, `InsecureSkipVerify` not from an operator option, test that cannot fail, unconditional `t.Skip`. |
+| `gitleaks.toml` | gitleaks configuration: the default rules, false positives excluded line by line. |
+| `.github/workflows/qualite.yml` | Reusable workflow of the report-only checks. |
+| `.github/workflows/ci.yml` | The kit's own tests: shellcheck, race lock, pre-push hook, Semgrep rules, workflows. |
+
+## Use in a repository
+
+1. Copy `templates/Makefile.mk` into the Makefile (or include it), `templates/pre-push` to `scripts/hooks/pre-push`, `scripts/race-lock.sh` to `scripts/race-lock.sh`, `scripts/qualite.sh` and the two Python scripts to `scripts/qualite/`, `semgrep/` to `.semgrep/`, and `gitleaks.toml` to `.gitleaks.toml`.
+2. Run `make hooks` once per clone, and set the shared lock path: `git config hooks.raceLock <path>`.
+3. Call the reusable workflow from a pull-request workflow, pinned to a commit of this repository (see the header of `.github/workflows/qualite.yml`).
+
+## Rules
+
+- A new check enters in report mode. It becomes blocking once its noise is triaged.
+- A false positive is excluded line by line, with its reason; a whole rule is never disabled.
+- Third-party actions and tools are pinned: actions by commit, binaries by version and sha256.
+- Jobs on persistent self-hosted runners never run for a pull request from a fork; the reusable workflow enforces it itself.
+- `test-cannot-fail` treats a test that hands `t` to a helper as able to fail: a known blind spot, kept to avoid false positives.
+
+## License
+
+Apache License 2.0, see `LICENSE`.
