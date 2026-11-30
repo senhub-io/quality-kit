@@ -14,6 +14,9 @@
 #   a dead holder           (pid not running) is cleared, then retried
 #   no pid after 5 minutes  (killed between mkdir and the pid write) cleared
 #   EXIT INT TERM HUP       stop the suite, then release a lock this run holds
+#
+# The command runs in the background in its own process group: one that
+# reads the terminal would be stopped (SIGTTIN). Test suites do not.
 set -u
 LOCK="${SENHUB_RACE_LOCK:-}"
 [ -n "$LOCK" ] || LOCK="$(git config --get hooks.raceLock 2>/dev/null || true)"
@@ -69,7 +72,7 @@ clear_stale() {
 # A pid reused by an unrelated live process keeps a dead holder's lock
 # held; the waiter says who it waits for, so a person can clear it.
 waited=0
-until mkdir "$LOCK" 2>/dev/null; do
+until mkdir "$LOCK" 2>/dev/null && held=1; do
 	pid=$(cat "$LOCK/pid" 2>/dev/null || true)
 	if [ -n "$pid" ]; then
 		if ! kill -0 "$pid" 2>/dev/null; then
@@ -86,7 +89,6 @@ until mkdir "$LOCK" 2>/dev/null; do
 	sleep 5
 	waited=$((waited + 5))
 done
-held=1
 echo "$$" > "$LOCK/pid"
 pwd > "$LOCK/repo"
 # In the background so a signal reaches the trap at once, and in its own
