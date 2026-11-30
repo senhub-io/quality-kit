@@ -7,7 +7,8 @@ Shared quality checks of the SenHub repositories: make targets, a pre-push hook,
 | Path | What |
 |---|---|
 | `templates/Makefile.mk` | `make check` (gofmt, vet, golangci-lint, govulncheck, gosec, race tests), `make qualite` (report only), `make hooks`. |
-| `templates/pre-push` | The pre-push hook: `make check`, then the optional local checks of a directory outside the repository. |
+| `templates/pre-push` | The pre-push hook: `make check`, then the optional local checks of a directory outside the repository. Run `make check` before `git push`: when it already passed on exactly the pushed trees, the hook does not run it again. |
+| `scripts/check-stamp.sh` | Records a passing `make check` by tree and tool versions, outside the repository (`~/.cache/quality-kit/checks`, private, 12 hours by default), and tells the hook whether the pushed trees already passed. |
 | `scripts/race-lock.sh` | Runs a race-detector suite under a machine-wide lock: one suite at a time. Convention in `docs/race-lock.md`, tests in `tests/race-lock.sh`. |
 | `scripts/qualite.sh` | The report-only checks: gitleaks, actionlint, zizmor, OSV-Scanner, coverage of changed lines, oasdiff, Semgrep, routes without access tests. Always exits 0. |
 | `scripts/coverage-diff.py` | Coverage of the lines added or changed against the base branch, from a Go coverprofile. |
@@ -15,11 +16,11 @@ Shared quality checks of the SenHub repositories: make targets, a pre-push hook,
 | `semgrep/` | House rules, each with its test file: HTTP client without timeout, `InsecureSkipVerify` not from an operator option, test that cannot fail, unconditional `t.Skip`. |
 | `gitleaks.toml` | gitleaks configuration: the default rules, false positives excluded line by line. |
 | `.github/workflows/qualite.yml` | Reusable workflow of the report-only checks. |
-| `.github/workflows/ci.yml` | The kit's own tests: shellcheck, race lock, pre-push hook, Semgrep rules, workflows. |
+| `.github/workflows/ci.yml` | The kit's own tests: shellcheck, race lock, pre-push hook, check stamp, Semgrep rules, workflows. |
 
 ## Use in a repository
 
-1. Copy `templates/Makefile.mk` into the Makefile (or include it), `templates/pre-push` to `scripts/hooks/pre-push`, `scripts/race-lock.sh` to `scripts/race-lock.sh`, `scripts/qualite.sh` and the two Python scripts to `scripts/qualite/`, `semgrep/` to `.semgrep/`, and `gitleaks.toml` to `.gitleaks.toml`.
+1. Copy `templates/Makefile.mk` into the Makefile (or include it), `templates/pre-push` to `scripts/hooks/pre-push`, `scripts/race-lock.sh` and `scripts/check-stamp.sh` to `scripts/`, `scripts/qualite.sh` and the two Python scripts to `scripts/qualite/`, `semgrep/` to `.semgrep/`, and `gitleaks.toml` to `.gitleaks.toml`.
 2. Run `make hooks` once per clone, and set the shared lock path: `git config hooks.raceLock <path>`.
 3. Call the reusable workflow from a pull-request workflow, pinned to a commit of this repository (see the header of `.github/workflows/qualite.yml`).
 

@@ -36,6 +36,8 @@ jobs:
         run: sh tests/race-lock.sh && bash tests/race-lock.sh
       - name: pre-push hook
         run: sh tests/pre-push.sh
+      - name: check stamp tests
+        run: sh tests/check-stamp.sh && dash tests/check-stamp.sh
       - name: Semgrep rules
         run: semgrep --test --metrics=off semgrep/
       - name: workflows
