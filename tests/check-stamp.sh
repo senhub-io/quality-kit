@@ -115,6 +115,19 @@ s=$(sha); rm -f "$T/marker.txt"
 check "CRLF tool file still keys the stamp" "$(run "$s"; marker)" "0
 absent"
 
+printf 'touch %s/pwned2\nfaketool -rf --version\nfaketool --version\n' "$T" > "$T/repo/.check-stamp-tools"
+(cd "$T/repo" && git add -A && git commit -qm tools3)
+mkcheck >/dev/null
+check "line without a version flag never run" "$([ -e "$T/pwned2" ] && echo ran || echo refused)" "refused"
+
+printf 'sh -v\ntouch %s/pwned3\nsh version\n --version\n' "$T" > "$T/repo/.check-stamp-tools"
+(cd "$T/repo" && git add -A && git commit -qm tools4)
+mkcheck >/dev/null
+check "a version flag never runs the rest of the file" "$([ -e "$T/pwned3" ] && echo ran || echo refused)" "refused"
+
+check "HOME unset: record does not fail make check" "$( (cd "$T/repo" && env -u HOME -u XDG_CACHE_HOME -u QK_STAMP_DIR sh scripts/check-stamp.sh record 2>/dev/null); echo $?)" "0"
+check "HOME unset: fresh asks for the full check" "$( (cd "$T/repo" && env -u HOME -u XDG_CACHE_HOME -u QK_STAMP_DIR sh scripts/check-stamp.sh fresh HEAD 2>/dev/null); echo $?)" "1"
+
 check "fresh without commits fails" \
 	"$( (cd "$T/repo" && QK_STAMP_DIR="$T/stamps" scripts/check-stamp.sh fresh >/dev/null 2>&1); echo $?)" "1"
 
