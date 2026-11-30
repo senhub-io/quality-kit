@@ -111,7 +111,7 @@ if command -v make >/dev/null 2>&1; then
 	cp "$TOOL" "$T/mk/scripts/go-toolchain.sh"
 	printf 'toolchain go1.26.11\n' > "$T/mk/go.mod"
 	# shellcheck disable=SC2016 # Make text, expanded by make, not here
-	{ sed -n '/^QK_GOTOOLCHAIN :=/,/^endif/p' "$ROOT/templates/Makefile.mk"; printf 'show:; @echo "$$GOTOOLCHAIN $$QK_GOTOOLCHAIN"\n'; } > "$T/mk/Makefile"
+	{ sed -n '/^QK_GOTOOLCHAIN :=/,/^endif/p' "${QK_MAKEFILE:-$ROOT/templates/Makefile.mk}"; printf 'show:; @echo "$$GOTOOLCHAIN $$QK_GOTOOLCHAIN"\n'; } > "$T/mk/Makefile"
 	got=$(unset QK_GOTOOLCHAIN; cd "$T/mk" && GOTOOLCHAIN=go1.99.0 make -s show)
 	check "make beats ambient GOTOOLCHAIN" "$got" "go1.26.11 go1.26.11"
 	got=$(unset QK_GOTOOLCHAIN; cd "$T/mk" && make -s show QK_GOTOOLCHAIN=go1.27.4)

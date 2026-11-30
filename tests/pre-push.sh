@@ -3,7 +3,7 @@
 # first, then the local checks of the pre-push.d directory, whose failure
 # stops the push.
 set -u
-HOOK="$(cd "$(dirname "$0")/.." && pwd)/templates/pre-push"
+HOOK="${QK_HOOK:-$(cd "$(dirname "$0")/.." && pwd)/templates/pre-push}"
 T=$(mktemp -d)
 fails=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got $2, want $3"; fails=$((fails + 1)); fi; }

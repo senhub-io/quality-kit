@@ -31,6 +31,9 @@ toolchain go.mod names: the `toolchain` line, else the `go` directive
 (scripts/go-toolchain.sh sets GOTOOLCHAIN). An ambient GOTOOLCHAIN in
 your shell cannot change that, so a head that passes locally also passes
 in CI; override it for one run with `make check QK_GOTOOLCHAIN=go1.27.4`.
+A bare `go 1.26` directive forces nothing (CI takes the latest 1.26.x):
+add a `toolchain` line to pin it. Copied into a repository, the tests take
+its Makefile and hook through `QK_MAKEFILE` and `QK_HOOK`.
 
 ## Rules
 
