@@ -3,7 +3,10 @@
 #
 #   make check    before every push: gofmt, vet, golangci-lint (gosec
 #                 included), govulncheck, gosec, and the -race tests under
-#                 the machine-wide lock (scripts/race-lock.sh)
+#                 the machine-wide lock (scripts/race-lock.sh). On success
+#                 it records the tree via scripts/check-stamp.sh, so the
+#                 pre-push hook can skip a push of the same tree; run
+#                 `make check` before `git push` to benefit.
 #   make qualite  report only, never fails: secrets, workflows,
 #                 dependencies, coverage of changed lines, OpenAPI breaking
 #                 changes, house rules, routes without access tests
@@ -17,6 +20,7 @@ QUALITE_OPENAPI ?=
 	qualite qualite-secrets qualite-history qualite-rules-test
 
 check: fmt-check vet lint vuln sec test-race
+	@scripts/check-stamp.sh record
 
 fmt-check:
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
