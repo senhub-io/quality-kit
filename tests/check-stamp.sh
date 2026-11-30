@@ -4,7 +4,7 @@
 # them. The marker file lives outside the repo so the tree stays clean.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-HOOK="$ROOT/templates/pre-push"
+HOOK="${QK_HOOK:-$ROOT/templates/pre-push}"
 T=$(mktemp -d)
 fails=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got $2, want $3"; fails=$((fails + 1)); fi; }
