@@ -38,6 +38,8 @@ jobs:
         run: sh tests/pre-push.sh
       - name: check stamp tests
         run: sh tests/check-stamp.sh && dash tests/check-stamp.sh
+      - name: go toolchain tests
+        run: sh tests/go-toolchain.sh && dash tests/go-toolchain.sh
       - name: Semgrep rules
         run: semgrep --test --metrics=off semgrep/
       - name: workflows
