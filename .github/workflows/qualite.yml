@@ -35,9 +35,9 @@ on:
         type: string
         default: ""
       kit-ref:
-        description: Commit of quality-kit whose scripts and rules are used.
+        description: Commit of quality-kit whose scripts and rules are used, the same as the one this workflow is called at.
         type: string
-        default: main
+        required: true
       steps:
         description: Steps of qualite.sh to run.
         type: string
@@ -48,6 +48,8 @@ permissions:
 
 jobs:
   qualite:
+    # Never a pull request from a fork, whatever the caller forgot.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ${{ fromJSON(inputs.runner) }}
     continue-on-error: true
     timeout-minutes: 20

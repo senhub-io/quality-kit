@@ -110,4 +110,4 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as exc:  # report only: never fail the caller
-        print(f"coverage-diff: {exc}", file=sys.stderr)
+        print(f"coverage-diff: error, nothing measured: {exc}")

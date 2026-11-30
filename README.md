@@ -15,6 +15,7 @@ Shared quality checks of the SenHub repositories: make targets, a pre-push hook,
 | `semgrep/` | House rules, each with its test file: HTTP client without timeout, `InsecureSkipVerify` not from an operator option, test that cannot fail, unconditional `t.Skip`. |
 | `gitleaks.toml` | gitleaks configuration: the default rules, false positives excluded line by line. |
 | `.github/workflows/qualite.yml` | Reusable workflow of the report-only checks. |
+| `.github/workflows/ci.yml` | The kit's own tests: shellcheck, race lock, pre-push hook, Semgrep rules, workflows. |
 
 ## Use in a repository
 
@@ -27,7 +28,8 @@ Shared quality checks of the SenHub repositories: make targets, a pre-push hook,
 - A new check enters in report mode. It becomes blocking once its noise is triaged.
 - A false positive is excluded line by line, with its reason; a whole rule is never disabled.
 - Third-party actions and tools are pinned: actions by commit, binaries by version and sha256.
-- Jobs on persistent self-hosted runners never run for a pull request from a fork.
+- Jobs on persistent self-hosted runners never run for a pull request from a fork; the reusable workflow enforces it itself.
+- `test-cannot-fail` treats a test that hands `t` to a helper as able to fail: a known blind spot, kept to avoid false positives.
 
 ## License
 
