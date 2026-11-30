@@ -29,10 +29,11 @@ Shared quality checks of the SenHub repositories: make targets, a pre-push hook,
 `make check` and the pre-push hook compile and analyse with the exact
 toolchain go.mod names: the `toolchain` line, else the `go` directive
 (scripts/go-toolchain.sh sets GOTOOLCHAIN). An ambient GOTOOLCHAIN in
-your shell cannot change that, so a head that passes locally also passes
+your shell cannot change that (QK_GOTOOLCHAIN is the one override), so a head that passes locally also passes
 in CI; override it for one run with `make check QK_GOTOOLCHAIN=go1.27.4`.
-A bare `go 1.26` directive forces nothing (CI takes the latest 1.26.x):
-add a `toolchain` line to pin it. Copied into a repository, the tests take
+A bare `go 1.26` directive, or no go.mod, forces nothing and leaves the
+shell's GOTOOLCHAIN in force (CI takes the latest 1.26.x): add a
+`toolchain` line to pin it. Copied into a repository, the tests take
 its Makefile and hook through `QK_MAKEFILE` and `QK_HOOK`.
 
 ## Rules

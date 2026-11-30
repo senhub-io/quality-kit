@@ -122,8 +122,10 @@ if command -v make >/dev/null 2>&1; then
 	check "make go directive only" "$got" "go1.26.3 go1.26.3"
 	# Without a patch, nothing is forced: the shell's value stays.
 	printf 'go 1.26\n' > "$T/mk/go.mod"
-	got=$(unset QK_GOTOOLCHAIN; cd "$T/mk" && GOTOOLCHAIN=go1.99.0 make -s show 2>/dev/null)
+	got=$(unset QK_GOTOOLCHAIN; cd "$T/mk" && GOTOOLCHAIN=go1.99.0 make -s show 2>"$T/mk/err")
 	check "make bare go directive" "$got" "go1.99.0 "
+	grep -q 'without a patch' "$T/mk/err" && w=yes || w=no
+	check "make bare go directive warns" "$w" "yes"
 else
 	echo "ok   make tests (make not found, skipped)"
 fi
