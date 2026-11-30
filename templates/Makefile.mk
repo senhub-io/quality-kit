@@ -15,6 +15,15 @@
 GO ?= go
 TEST_ENV = GOMAXPROCS=4
 QUALITE_OPENAPI ?=
+QK_GOTOOLCHAIN := $(shell sh scripts/go-toolchain.sh)
+# A make assignment beats the environment on purpose: an ambient
+# GOTOOLCHAIN must not change what the checks compile with; a
+# command-line override still wins.
+# Exported too, so scripts/check-stamp.sh keys the stamp on the same toolchain.
+export QK_GOTOOLCHAIN
+ifneq ($(QK_GOTOOLCHAIN),)
+export GOTOOLCHAIN := $(QK_GOTOOLCHAIN)
+endif
 
 .PHONY: check fmt-check vet lint vuln sec test test-race audit hooks \
 	qualite qualite-secrets qualite-history qualite-rules-test
