@@ -11,8 +11,11 @@
 #                 dependencies, coverage of changed lines, OpenAPI breaking
 #                 changes, house rules, routes without access tests
 #   make hooks    install scripts/hooks/pre-push
+#   make tools    install the lint tools pinned in lint-tools.env
+#   make tools-check  fail unless the installed lint tools match lint-tools.env
 
 GO ?= go
+include lint-tools.env
 TEST_ENV = GOMAXPROCS=4
 QUALITE_OPENAPI ?=
 QK_GOTOOLCHAIN := $(shell sh scripts/go-toolchain.sh)
@@ -26,10 +29,18 @@ export GOTOOLCHAIN := $(QK_GOTOOLCHAIN)
 endif
 
 .PHONY: check fmt-check vet lint vuln sec test test-race audit hooks \
-	qualite qualite-secrets qualite-history qualite-rules-test
+	tools tools-check qualite qualite-secrets qualite-history qualite-rules-test
 
-check: fmt-check vet lint vuln sec test-race
+check: tools-check fmt-check vet lint vuln sec test-race
 	@scripts/check-stamp.sh record
+
+tools:
+	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+	$(GO) install github.com/securego/gosec/v2/cmd/gosec@$(GOSEC_VERSION)
+	$(GO) install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
+
+tools-check:
+	@sh scripts/tools-check.sh
 
 fmt-check:
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
