@@ -8,7 +8,7 @@ Shared quality checks of the SenHub repositories: make targets, a pre-push hook,
 |---|---|
 | `templates/Makefile.mk` | `make check` (gofmt, vet, golangci-lint, govulncheck, gosec, race tests), `make qualite` (report only), `make hooks`. |
 | `templates/lint-tools.env` | Pinned versions of golangci-lint, gosec and govulncheck, read by `make` and by CI. |
-| `templates/pre-push` | The pre-push hook: `make check`, then the optional local checks of a directory outside the repository. Run `make check` before `git push`: when it already passed on exactly the pushed trees, the hook does not run it again. |
+| `templates/pre-push` | The pre-push hook: `make check`, then the optional local checks of a directory outside the repository. When `make check` has to run, the pushed commits must be the clean checked-out HEAD (untracked files included), or the push is refused. Run `make check` before `git push`: when it already passed on exactly the pushed trees, the hook does not run it again. |
 | `scripts/check-stamp.sh` | Records a passing `make check` by tree and tool versions, outside the repository (`~/.cache/quality-kit/checks`, private, 12 hours by default; other version commands in `.check-stamp-tools` at the repository root, one per line, each a command name and one flag among `--version`, `-version`, `-v`, `-V`), and tells the hook whether the pushed trees already passed. |
 | `scripts/tools-check.sh` | Fails unless the installed golangci-lint, gosec and govulncheck match `lint-tools.env`; runs first in `make check`. |
 | `scripts/race-lock.sh` | Runs a race-detector suite under a machine-wide lock: one suite at a time. Convention in `docs/race-lock.md`, tests in `tests/race-lock.sh`. |
