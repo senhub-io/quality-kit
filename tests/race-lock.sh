@@ -31,6 +31,37 @@ for sig in TERM HUP; do
 	check "on $sig: suite stopped, lock released" "$rc/$(gone)/$alive" "$([ $sig = TERM ] && echo 143 || echo 129)/free/no"
 done
 
+# Without job control (dash has none when there is no terminal) the
+# wrapper would start with INT ignored and the case could not be played.
+jc=$(set -m 2>/dev/null; sh -c 'trap "exit 7" INT; sleep 3' & q=$!; set +m 2>/dev/null; sleep 1; kill -INT "$q"; wait "$q"; echo $?)
+if [ "$jc" = 7 ]; then
+	# A background job of a non-interactive shell starts with INT ignored,
+	# and a shell cannot trap a signal ignored on entry; job control (-m)
+	# starts it with INT handled, as a make check run from a terminal is.
+	set -m
+	sh "$K" sh -c "echo \$\$ > \"$T/suite\"; exec sleep 30" 2>/dev/null & p=$!
+	set +m
+	sleep 1; kill -INT "$p"
+	i=0
+	while [ "$i" -lt 5 ] && kill -0 "$p" 2>/dev/null; do
+		sleep 1
+		i=$((i + 1))
+	done
+	if kill -0 "$p" 2>/dev/null; then
+		kill -KILL "$(cat "$T/suite")" "$p" 2>/dev/null
+		wait "$p" 2>/dev/null
+		rm -f "$T/lock/pid" "$T/lock/repo"; rmdir "$T/lock" 2>/dev/null
+		rc=timeout
+	else
+		wait "$p"
+		rc=$?
+	fi
+	if kill -0 "$(cat "$T/suite")" 2>/dev/null; then alive=yes; else alive=no; fi
+	check "on INT: suite stopped within seconds, lock released" "$rc/$(gone)/$alive" "130/free/no"
+else
+	echo "skip on INT: no job control in this shell"
+fi
+
 sh "$K" sh -c "sleep 30 & echo \$! > \"$T/grandchild\"; wait" 2>/dev/null & p=$!
 sleep 1; kill -TERM "$p"; wait "$p"; sleep 1
 if kill -0 "$(cat "$T/grandchild")" 2>/dev/null; then alive=yes; kill "$(cat "$T/grandchild")"; else alive=no; fi
