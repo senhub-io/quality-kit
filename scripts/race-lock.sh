@@ -11,6 +11,7 @@
 #   mkdir "$LOCK"           take the lock (atomic)
 #   $LOCK/pid, $LOCK/repo   the holder's pid and repository, written at once
 #   a live holder           is never taken over, however long it runs
+#   SENHUB_RACE_LOCK_HOLDER a matching live lock pid: nested call execs directly
 #   a dead holder           (pid not running) is cleared, then retried
 #   no pid after 5 minutes  (killed between mkdir and the pid write) cleared
 #   EXIT INT TERM HUP       stop the suite, then release a lock this run holds;
@@ -24,6 +25,13 @@ LOCK="${SENHUB_RACE_LOCK:-}"
 mkdir -p "$(dirname "$LOCK")"
 child=""
 held=0
+
+# A nested call joins its holder's run instead of waiting for its own ancestor.
+if [ -n "${SENHUB_RACE_LOCK_HOLDER:-}" ] &&
+	[ "$SENHUB_RACE_LOCK_HOLDER" = "$(cat "$LOCK/pid" 2>/dev/null || true)" ] &&
+	kill -0 "$SENHUB_RACE_LOCK_HOLDER" 2>/dev/null; then
+	exec "$@"
+fi
 
 # shellcheck disable=SC2329 # called by the EXIT trap
 release() {
@@ -102,6 +110,7 @@ until mkdir "$LOCK" 2>/dev/null && held=1; do
 done
 echo "$$" > "$LOCK/pid"
 pwd > "$LOCK/repo"
+export SENHUB_RACE_LOCK_HOLDER="$$"
 # In the background so a signal reaches the trap at once; stdin is kept.
 "$@" <&0 &
 child=$!
