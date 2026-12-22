@@ -19,6 +19,7 @@ GOMAXPROCS=4 scripts/race-lock.sh go test -race -p 2 -count=1 ./...
 6. **Never skip the suite.** Waiting is the rule, and no timeout turns the wait into a failure. A waiter prints the pid and repository it waits for about once a minute.
 7. **The exit code is the suite's own.**
 8. **A nested call joins the run that already holds the lock.** The holder exports `SENHUB_RACE_LOCK_HOLDER` with its pid, and commands in its run inherit it. Before waiting, a call runs its command directly when that value is non-empty, matches the lock's `pid` file, and names a process that is still alive. It does not take, write, or release the lock; any other value is ignored. Two nested suites started in parallel by the same run are not serialised: both run under the outer run's lock.
+9. **A nearly full disk refuses the run.** Before every lock attempt, the volume of `$GOCACHE` (found with `go env GOCACHE` when it is unset, otherwise the current directory; a missing directory is replaced by its nearest existing parent) must have at least `SENHUB_RACE_MIN_FREE_GB` GB free, where 1 GB is 1048576 KB. The default is 15 and 0 disables the check. Below the limit, nothing runs, no lock is taken, and the script exits 75; an unreadable free-space value warns and lets the run continue. Nested calls still join their holder directly.
 
 Accepted residual risk: if a dead holder's pid is reused by an unrelated live process, the waiter keeps waiting. It names what it waits for, so a person can check and clear the lock.
 

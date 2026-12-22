@@ -14,6 +14,9 @@
 #   SENHUB_RACE_LOCK_HOLDER a matching live lock pid: nested call execs directly
 #   a dead holder           (pid not running) is cleared, then retried
 #   no pid after 5 minutes  (killed between mkdir and the pid write) cleared
+#   SENHUB_RACE_MIN_FREE_GB minimum free GB before starting (default 15;
+#                           0 turns the check off)
+#   exit 75                 disk nearly full: command not run, no lock taken
 #   EXIT INT TERM HUP       stop the suite, then release a lock this run holds;
 #                           INT sends TERM to the suite, because a background
 #                           command of a non-interactive shell ignores INT
@@ -32,6 +35,57 @@ if [ -n "${SENHUB_RACE_LOCK_HOLDER:-}" ] &&
 	kill -0 "$SENHUB_RACE_LOCK_HOLDER" 2>/dev/null; then
 	exec "$@"
 fi
+
+min_free=${SENHUB_RACE_MIN_FREE_GB:-15}
+case $min_free in
+	*[!0-9]*|0[0-9]*)
+		echo "race-lock: SENHUB_RACE_MIN_FREE_GB must be a whole number of GB; using 15" >&2
+		min_free=15
+		;;
+esac
+limit_kb=$((min_free * 1048576))
+
+if [ -n "${GOCACHE:-}" ]; then
+	disk_dir=$GOCACHE
+elif command -v go >/dev/null 2>&1; then
+	disk_dir=$(go env GOCACHE 2>/dev/null || true)
+else
+	disk_dir=$PWD
+fi
+case $disk_dir in
+	/*) ;;
+	*) disk_dir=$PWD ;;
+esac
+while [ ! -e "$disk_dir" ]; do
+	disk_dir=$(dirname "$disk_dir")
+done
+
+disk_warned=0
+check_disk() {
+	[ "$min_free" -ne 0 ] || return 0
+	free_kb=$(df -Pk "$disk_dir" 2>/dev/null | awk 'NR == 2 {
+		for (i = 2; i <= NF; i++) {
+			if ($i ~ /^[0-9]+%$/) {
+				print $(i - 1)
+				exit
+			}
+		}
+	}')
+	case $free_kb in
+		''|*[!0-9]*)
+			if [ "$disk_warned" -eq 0 ]; then
+				echo "race-lock: cannot read the free space of $disk_dir; continuing" >&2
+				disk_warned=1
+			fi
+			return 0
+			;;
+	esac
+	if [ "$free_kb" -lt "$limit_kb" ]; then
+		echo "race-lock: not started: $((free_kb / 1048576)) GB free on the volume of $disk_dir, $min_free GB needed; tell whoever manages this machine, do not clear the Go cache yourself" >&2
+		exit 75
+	fi
+	return 0
+}
 
 # shellcheck disable=SC2329 # called by the EXIT trap
 release() {
@@ -91,7 +145,7 @@ clear_stale() {
 # A pid reused by an unrelated live process keeps a dead holder's lock
 # held; the waiter says who it waits for, so a person can clear it.
 waited=0
-until mkdir "$LOCK" 2>/dev/null && held=1; do
+until check_disk && mkdir "$LOCK" 2>/dev/null && held=1; do
 	pid=$(cat "$LOCK/pid" 2>/dev/null || true)
 	if [ -n "$pid" ]; then
 		if ! kill -0 "$pid" 2>/dev/null; then

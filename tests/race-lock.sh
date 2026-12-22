@@ -6,6 +6,8 @@ K="${1:-$(dirname "$0")/../scripts/race-lock.sh}"
 T=$(mktemp -d)
 SENHUB_RACE_LOCK="$T/lock"
 export SENHUB_RACE_LOCK
+SENHUB_RACE_MIN_FREE_GB=0
+export SENHUB_RACE_MIN_FREE_GB
 fails=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got $2, want $3"; fails=$((fails + 1)); fi; }
 gone() { if [ -e "$T/lock" ]; then echo held; else echo free; fi; }
@@ -97,6 +99,95 @@ mkdir "$T/lock"; echo $$ > "$T/lock/pid"
 t0=$(date +%s); SENHUB_RACE_LOCK_HOLDER=1 sh "$K" true 2>/dev/null; waited=$(( $(date +%s) - t0 )); wait
 check "forged holder variable still waits for live holder" "$([ "$waited" -ge 4 ] && echo yes || echo no)" "yes"
 
-rm -f "$T/seen" "$T/suite" "$T/grandchild"
+mkdir "$T/bin"
+cat > "$T/bin/df" <<'EOF'
+#!/bin/sh
+for last in "$@"; do :; done
+printf '%s\n' "$last" > "$DF_ARG_FILE"
+if [ "${FAKE_DF_EMPTY:-0}" = 1 ]; then
+	exit 0
+fi
+if [ -n "${FAKE_FREE_FILE:-}" ]; then
+	FAKE_FREE=$(cat "$FAKE_FREE_FILE")
+fi
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n'
+printf 'map auto_home %s 0 %s 1%% /fake\n' "$FAKE_FREE" "$FAKE_FREE"
+EOF
+chmod +x "$T/bin/df"
+PATH="$T/bin:$PATH"
+DF_ARG_FILE="$T/df-arg"
+GOCACHE="$T"
+export PATH DF_ARG_FILE GOCACHE
+
+rm -f "$T/ran"
+FAKE_FREE=1048575 SENHUB_RACE_MIN_FREE_GB=1 sh "$K" touch "$T/ran" 2>"$T/err"
+rc=$?
+check "nearly full disk refuses before running" "$rc/$([ -e "$T/ran" ] && echo ran || echo absent)/$(gone)/$(wc -l < "$T/err" | tr -d ' ')" "75/absent/free/1"
+check "refusal names free space and limit" "$(cat "$T/err")" "race-lock: not started: 0 GB free on the volume of $T, 1 GB needed; tell whoever manages this machine, do not clear the Go cache yourself"
+
+rm -f "$T/ran"
+FAKE_FREE=2097152 SENHUB_RACE_MIN_FREE_GB=1 sh "$K" touch "$T/ran" 2>"$T/err"
+rc=$?
+check "free space above the limit accepted" "$rc/$([ -f "$T/ran" ] && echo ran || echo absent)/$(gone)/$(wc -l < "$T/err" | tr -d ' ')" "0/ran/free/0"
+
+rm -f "$T/ran"
+FAKE_FREE=1048576 SENHUB_RACE_MIN_FREE_GB=1 sh "$K" touch "$T/ran" 2>"$T/err"
+rc=$?
+check "free space exactly at the limit accepted" "$rc/$([ -f "$T/ran" ] && echo ran || echo absent)/$(gone)" "0/ran/free"
+
+rm -f "$T/ran"
+(
+	unset SENHUB_RACE_MIN_FREE_GB
+	FAKE_FREE=15728639 sh "$K" touch "$T/ran"
+) 2>"$T/err"
+rc=$?
+check "unset disk limit defaults to 15" "$rc/$([ -e "$T/ran" ] && echo ran || echo absent)/$(gone)" "75/absent/free"
+check "default refusal names the 15 GB limit" "$(cat "$T/err")" "race-lock: not started: 14 GB free on the volume of $T, 15 GB needed; tell whoever manages this machine, do not clear the Go cache yourself"
+
+rm -f "$T/ran"
+FAKE_DF_EMPTY=1 FAKE_FREE=0 SENHUB_RACE_MIN_FREE_GB=1 sh "$K" touch "$T/ran" 2>"$T/err"
+rc=$?
+check "unreadable free space warns and runs" "$rc/$([ -f "$T/ran" ] && echo ran || echo absent)/$(gone)/$(cat "$T/err")" "0/ran/free/race-lock: cannot read the free space of $T; continuing"
+
+rm -f "$T/ran" "$T/df-arg"
+FAKE_FREE=1048575 SENHUB_RACE_MIN_FREE_GB=0 sh "$K" sh -c "SENHUB_RACE_MIN_FREE_GB=2 sh \"$K\" touch \"$T/ran\"" 2>"$T/err"
+rc=$?
+check "nested call bypasses its own disk limit" "$rc/$([ -f "$T/ran" ] && echo ran || echo absent)/$(gone)/$([ -e "$T/df-arg" ] && echo df || echo no-df)" "0/ran/free/no-df"
+
+mkdir "$T/lock"
+echo $$ > "$T/lock/pid"
+echo "$T" > "$T/lock/repo"
+echo 2097152 > "$T/free"
+FAKE_FREE_FILE="$T/free" SENHUB_RACE_MIN_FREE_GB=1 sh "$K" true 2>"$T/err" & p=$!
+sleep 1
+if kill -0 "$p" 2>/dev/null; then waiting=yes; else waiting=no; fi
+echo 0 > "$T/free"
+i=0
+while [ "$i" -lt 10 ] && kill -0 "$p" 2>/dev/null; do
+	sleep 1
+	i=$((i + 1))
+done
+kill -TERM "$p" 2>/dev/null
+wait "$p"; rc=$?
+check "disk filling while waiting refuses without touching holder" "$waiting/$rc/$(cat "$T/lock/pid")/$(cat "$T/lock/repo")/$(gone)" "yes/75/$$/$T/held"
+rm -f "$T/lock/pid" "$T/lock/repo"
+rmdir "$T/lock"
+
+mkdir "$T/cache"
+GOCACHE="$T/cache" FAKE_FREE=2097152 SENHUB_RACE_MIN_FREE_GB=1 sh "$K" true 2>"$T/err"
+rc=$?
+check "df measures a set GOCACHE" "$rc/$(cat "$T/df-arg")" "0/$T/cache"
+
+mkdir "$T/cache-parent"
+GOCACHE="$T/cache-parent/missing/cache" FAKE_FREE=2097152 SENHUB_RACE_MIN_FREE_GB=1 sh "$K" true 2>"$T/err"
+rc=$?
+check "df measures the nearest existing GOCACHE parent" "$rc/$(cat "$T/df-arg")" "0/$T/cache-parent"
+
+GOCACHE=off FAKE_FREE=2097152 SENHUB_RACE_MIN_FREE_GB=1 sh "$K" true 2>"$T/err"
+rc=$?
+check "GOCACHE=off measures the current directory" "$rc/$(cat "$T/df-arg")" "0/$(pwd)"
+
+rm -f "$T/seen" "$T/suite" "$T/grandchild" "$T/ran" "$T/err" "$T/df-arg" "$T/free" "$T/bin/df"
+rmdir "$T/cache" "$T/cache-parent" "$T/bin" 2>/dev/null
 rmdir "$T" 2>/dev/null
 [ "$fails" -eq 0 ]
