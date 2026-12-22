@@ -19,6 +19,26 @@ sh "$K" true 2>/dev/null; check "old lock without pid cleared" "$?/$(gone)" "0/f
 
 sh "$K" sh -c 'exit 3' 2>/dev/null; check "suite's exit code kept, lock released" "$?/$(gone)" "3/free"
 
+sh "$K" sh "$K" sh -c 'exit 5' 2>/dev/null & p=$!
+i=0
+while [ "$i" -lt 5 ] && kill -0 "$p" 2>/dev/null; do
+	sleep 1
+	i=$((i + 1))
+done
+if kill -0 "$p" 2>/dev/null; then
+	kill -KILL "$p" 2>/dev/null
+	wait "$p" 2>/dev/null
+	rc=timeout
+	rm -f "$T/lock/pid" "$T/lock/repo"; rmdir "$T/lock" 2>/dev/null
+else
+	wait "$p"
+	rc=$?
+fi
+check "nested call finishes without waiting" "$rc/$(gone)" "5/free"
+
+sh "$K" sh -c 'holder=$(cat "$1/pid"); seen=$(sh "$2" cat "$1/pid") && [ "$seen" = "$holder" ] && [ -d "$1" ] && [ "$(cat "$1/pid")" = "$holder" ]' sh "$T/lock" "$K" 2>/dev/null
+check "nested call keeps the outer holder's lock" "$?/$(gone)" "0/free"
+
 sh "$K" sh -c "cat \"$T/lock/pid\" \"$T/lock/repo\" > \"$T/seen\"; sleep 6" 2>/dev/null &
 sleep 1; t0=$(date +%s); sh "$K" true 2>/dev/null; waited=$(( $(date +%s) - t0 )); wait
 check "live holder waited for" "$([ "$waited" -ge 4 ] && echo yes || echo no)" "yes"
@@ -71,6 +91,11 @@ mkdir "$T/lock"; echo $$ > "$T/lock/pid"
 ( sleep 6; rm -f "$T/lock/pid"; rmdir "$T/lock" ) &
 t0=$(date +%s); sh "$K" true 2>/dev/null; waited=$(( $(date +%s) - t0 )); wait
 check "another live holder's lock never taken" "$([ "$waited" -ge 4 ] && echo yes || echo no)" "yes"
+
+mkdir "$T/lock"; echo $$ > "$T/lock/pid"
+( sleep 6; rm -f "$T/lock/pid"; rmdir "$T/lock" ) &
+t0=$(date +%s); SENHUB_RACE_LOCK_HOLDER=1 sh "$K" true 2>/dev/null; waited=$(( $(date +%s) - t0 )); wait
+check "forged holder variable still waits for live holder" "$([ "$waited" -ge 4 ] && echo yes || echo no)" "yes"
 
 rm -f "$T/seen" "$T/suite" "$T/grandchild"
 rmdir "$T" 2>/dev/null
